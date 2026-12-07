@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-hand: "Caveat", cursive;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    font-family: var(--font-sans);
+  }
+}
+
+/* Subtle paper grain & realistic notebook photo shadows */
+.notebook-shadow {
+  box-shadow:
+    0 2px 6px rgba(24, 24, 27, 0.08),
+    0 10px 24px -6px rgba(24, 24, 27, 0.12);
+}
+
+.notebook-shadow-lifted {
+  box-shadow:
+    0 6px 14px rgba(24, 24, 27, 0.12),
+    0 20px 38px -8px rgba(24, 24, 27, 0.18);
+}
+
+/* Washi tape translucent texture */
+.washi-tape-striped {
+  background-color: rgba(219, 234, 254, 0.78);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(37, 99, 235, 0.18) 0px,
+    rgba(37, 99, 235, 0.18) 4px,
+    transparent 4px,
+    transparent 10px
+  );
+  backdrop-filter: blur(1px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.masking-tape-kraft {
+  background: linear-gradient(
+    180deg,
+    rgba(232, 219, 189, 0.88) 0%,
+    rgba(221, 204, 168, 0.85) 100%
+  );
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* Torn kraft note edge feel */
+.kraft-scrap {
+  background: linear-gradient(145deg, #f3ead8 0%, #eadec6 100%);
+  box-shadow:
+    0 2px 5px rgba(28, 25, 23, 0.09),
+    0 8px 18px -6px rgba(28, 25, 23, 0.12);
+}
+
+.ivory-note {
+  background: linear-gradient(160deg, #fffdf7 0%, #fbf7ea 100%);
+  box-shadow:
+    0 2px 5px rgba(28, 25, 23, 0.07),
+    0 8px 18px -6px rgba(28, 25, 23, 0.1);
+}
+
+.ruled-card {
+  background-color: #ffffff;
+  background-image: linear-gradient(to bottom, transparent 27px, rgba(37, 99, 235, 0.14) 28px);
+  background-size: 100% 28px;
+  box-shadow:
+    0 2px 5px rgba(28, 25, 23, 0.08),
+    0 10px 20px -6px rgba(28, 25, 23, 0.12);
+}
+
+/* Custom thin scrollbars for drawers */
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(113, 113, 122, 0.28);
+  border-radius: 9999px;
+}

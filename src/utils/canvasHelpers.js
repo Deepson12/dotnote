@@ -1,0 +1,486 @@
+export const DOT_GRID_SIZE = 24;
+
+export function uid(prefix = 'item') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+export function snapValue(value, enabled, step = DOT_GRID_SIZE) {
+  if (!enabled) return Math.round(value);
+  return Math.round(value / step) * step;
+}
+
+export function screenToWorld(clientX, clientY, rect, camera) {
+  return {
+    x: (clientX - rect.left - camera.panX) / camera.zoom,
+    y: (clientY - rect.top - camera.panY) / camera.zoom,
+  };
+}
+
+export function isColorDark(hex) {
+  const clean = (hex || '#FAF9F5').replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.5;
+}
+
+export function getPatternColorForBg(hex, pattern) {
+  const clean = (hex || '#FAF9F5').replace('#', '');
+  if (clean.length !== 6) return '#C8C3B8';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const dark = isColorDark(hex);
+  const strength = pattern === 'dots' || pattern === 'plus' ? 42 : 24;
+  const shift = dark ? strength : -strength;
+  const nr = clamp(r + shift, 0, 255);
+  const ng = clamp(g + shift, 0, 255);
+  const nb = clamp(b + shift, 0, 255);
+  return `rgb(${nr}, ${ng}, ${nb})`;
+}
+
+export function getBackgroundPatternStyle(
+  pattern = 'dots',
+  bgColor = '#FAF9F5',
+  camera = { panX: 0, panY: 0, zoom: 1 },
+  spacing = DOT_GRID_SIZE
+) {
+  const step = spacing * camera.zoom;
+  const lineColor = getPatternColorForBg(bgColor, pattern);
+  const base = {
+    backgroundColor: bgColor,
+    backgroundPosition: `${camera.panX}px ${camera.panY}px`,
+  };
+
+  if (pattern === 'blank') {
+    return { backgroundColor: bgColor };
+  }
+
+  if (pattern === 'dots') {
+    const r = clamp(1.15 * camera.zoom, 0.75, 2.2);
+    return {
+      ...base,
+      backgroundImage: `radial-gradient(circle, ${lineColor} ${r}px, transparent ${r}px)`,
+      backgroundSize: `${step}px ${step}px`,
+    };
+  }
+
+  if (pattern === 'grid') {
+    return {
+      ...base,
+      backgroundImage: `linear-gradient(to right, ${lineColor} 1px, transparent 1px), linear-gradient(to bottom, ${lineColor} 1px, transparent 1px)`,
+      backgroundSize: `${step}px ${step}px`,
+    };
+  }
+
+  if (pattern === 'lined') {
+    return {
+      ...base,
+      backgroundImage: `linear-gradient(to bottom, transparent ${Math.max(1, step - 1)}px, ${lineColor} ${Math.max(1, step - 1)}px)`,
+      backgroundSize: `${step}px ${step}px`,
+    };
+  }
+
+  if (pattern === 'plus') {
+    const encodedColor = encodeURIComponent(lineColor);
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M12 8.5v7M8.5 12h7' stroke='${encodedColor}' stroke-width='1.2' stroke-linecap='round'/></svg>`;
+    return {
+      ...base,
+      backgroundImage: `url("data:image/svg+xml,${svg}")`,
+      backgroundSize: `${step}px ${step}px`,
+    };
+  }
+
+  return base;
+}
+
+export function normalizeHexInput(value) {
+  const raw = value.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toUpperCase();
+  if (/^[0-9a-fA-F]{6}$/.test(raw)) return `#${raw.toUpperCase()}`;
+  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+    const [, a, b, c] = raw;
+    return `#${a}${a}${b}${b}${c}${c}`.toUpperCase();
+  }
+  return null;
+}
+
+// Ramer-Douglas-Peucker simplification to clean mouse jitter
+function perpendicularDistance(pt, lineStart, lineEnd) {
+  const dx = lineEnd.x - lineStart.x;
+  const dy = lineEnd.y - lineStart.y;
+  if (dx === 0 && dy === 0) return Math.hypot(pt.x - lineStart.x, pt.y - lineStart.y);
+  const t = ((pt.x - lineStart.x) * dx + (pt.y - lineStart.y) * dy) / (dx * dx + dy * dy);
+  const projX = lineStart.x + t * dx;
+  const projY = lineStart.y + t * dy;
+  return Math.hypot(pt.x - projX, pt.y - projY);
+}
+
+function simplifyRDP(points, epsilon) {
+  if (points.length <= 2) return points;
+  let maxDist = 0;
+  let index = 0;
+  const end = points.length - 1;
+  for (let i = 1; i < end; i++) {
+    const dist = perpendicularDistance(points[i], points[0], points[end]);
+    if (dist > maxDist) {
+      maxDist = dist;
+      index = i;
+    }
+  }
+  if (maxDist > epsilon) {
+    const left = simplifyRDP(points.slice(0, index + 1), epsilon);
+    const right = simplifyRDP(points.slice(index), epsilon);
+    return [...left.slice(0, -1), ...right];
+  }
+  return [points[0], points[end]];
+}
+
+// Chaikin's corner-cutting smoothing for fluid mouse handwriting
+function chaikinSmooth(points, iterations = 2) {
+  if (points.length <= 2) return points;
+  let current = points;
+  for (let iter = 0; iter < iterations; iter++) {
+    const next = [current[0]];
+    for (let i = 0; i < current.length - 1; i++) {
+      const p0 = current[i];
+      const p1 = current[i + 1];
+      next.push({ x: 0.75 * p0.x + 0.25 * p1.x, y: 0.75 * p0.y + 0.25 * p1.y });
+      next.push({ x: 0.25 * p0.x + 0.75 * p1.x, y: 0.25 * p0.y + 0.75 * p1.y });
+    }
+    next.push(current[current.length - 1]);
+    current = next;
+  }
+  return current;
+}
+
+export function createSmoothPath(points, width, height) {
+  if (!points || points.length === 0) return '';
+  const abs = points.map((p) => ({ x: p.nx * width, y: p.ny * height }));
+  if (abs.length === 1) {
+    return `M ${abs[0].x.toFixed(1)} ${abs[0].y.toFixed(1)} L ${(abs[0].x + 0.1).toFixed(1)} ${(abs[0].y + 0.1).toFixed(1)}`;
+  }
+  if (abs.length === 2) {
+    return `M ${abs[0].x.toFixed(1)} ${abs[0].y.toFixed(1)} L ${abs[1].x.toFixed(1)} ${abs[1].y.toFixed(1)}`;
+  }
+  let d = `M ${abs[0].x.toFixed(1)} ${abs[0].y.toFixed(1)}`;
+  for (let i = 1; i < abs.length - 1; i++) {
+    const midX = (abs[i].x + abs[i + 1].x) / 2;
+    const midY = (abs[i].y + abs[i + 1].y) / 2;
+    d += ` Q ${abs[i].x.toFixed(1)} ${abs[i].y.toFixed(1)} ${midX.toFixed(1)} ${midY.toFixed(1)}`;
+  }
+  const last = abs[abs.length - 1];
+  d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+  return d;
+}
+
+export function normalizeRawStroke(rawPoints, padding = 8) {
+  // Smooth mouse jitter cleanly before storing
+  const simplified = simplifyRDP(rawPoints, 2.2);
+  const smoothed = chaikinSmooth(simplified, 2);
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+
+  for (const pt of smoothed) {
+    if (pt.x < minX) minX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+
+  const x = minX - padding;
+  const y = minY - padding;
+  const width = Math.max(24, maxX - minX + padding * 2);
+  const height = Math.max(24, maxY - minY + padding * 2);
+
+  const points = smoothed.map((pt) => ({
+    nx: (pt.x - x) / width,
+    ny: (pt.y - y) / height,
+  }));
+
+  return { x, y, width, height, points };
+}
+
+// Smoothly convert a mouse-drawn arrow stroke into { start, bends, end }
+export function extractArrowCurveFromStroke(rawPoints) {
+  if (!rawPoints || rawPoints.length < 2) {
+    return null;
+  }
+  const start = rawPoints[0];
+  const end = rawPoints[rawPoints.length - 1];
+  const chordLen = Math.hypot(end.x - start.x, end.y - start.y);
+  if (chordLen < 12) return null;
+
+  // Lightly smooth raw mouse samples first, then simplify with moderate epsilon
+  const smoothed = chaikinSmooth(rawPoints, 1);
+  const eps = Math.max(10, Math.min(28, chordLen * 0.045));
+  let simplified = simplifyRDP(smoothed, eps);
+
+  // If user drew a gentle single arc that RDP collapsed to 2 points, preserve peak bend
+  if (simplified.length === 2) {
+    let maxD = 0;
+    let maxPt = null;
+    for (let i = 1; i < smoothed.length - 1; i++) {
+      const d = perpendicularDistance(smoothed[i], start, end);
+      if (d > maxD) {
+        maxD = d;
+        maxPt = smoothed[i];
+      }
+    }
+    if (maxPt && maxD > 12) {
+      simplified = [start, maxPt, end];
+    }
+  }
+
+  // Cap interior bend points to at most 6 evenly distributed points so Catmull-Rom stays clean
+  let bends = simplified.slice(1, -1);
+  if (bends.length > 6) {
+    const picked = [];
+    for (let i = 0; i < 6; i++) {
+      const idx = Math.round((i / 5) * (bends.length - 1));
+      picked.push(bends[idx]);
+    }
+    bends = picked;
+  }
+
+  return { start, bends, end };
+}
+
+// Builds a smooth Catmull-Rom Bezier path and returns shaft path + arrowhead data
+export function buildBendableArrowSvg(
+  start,
+  bends,
+  end,
+  headStyle = 'open',
+  strokeWidth = 3
+) {
+  const pts = [start, ...(bends || []), end];
+  let shaft = '';
+  let angle = Math.atan2(end.y - start.y, end.x - start.x);
+  const dist = Math.hypot(end.x - start.x, end.y - start.y);
+
+  if (pts.length === 2) {
+    shaft = `M ${start.x.toFixed(1)} ${start.y.toFixed(1)} L ${end.x.toFixed(1)} ${end.y.toFixed(1)}`;
+  } else {
+    shaft = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    let lastControl = pts[0];
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+
+      const cp1x = p1.x + (p2.x - p0.x) / 6;
+      const cp1y = p1.y + (p2.y - p0.y) / 6;
+      const cp2x = p2.x - (p3.x - p1.x) / 6;
+      const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+      shaft += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+      lastControl = { x: cp2x, y: cp2y };
+    }
+
+    const dx = end.x - lastControl.x;
+    const dy = end.y - lastControl.y;
+    if (Math.hypot(dx, dy) > 0.5) {
+      angle = Math.atan2(dy, dx);
+    } else if (pts.length >= 2) {
+      const prev = pts[pts.length - 2];
+      angle = Math.atan2(end.y - prev.y, end.x - prev.x);
+    }
+  }
+
+  const headLen = Math.min(20, Math.max(11, (pts.length === 2 ? dist * 0.22 : 15) + strokeWidth * 0.6));
+  const ax1 = end.x - headLen * Math.cos(angle - Math.PI / 6);
+  const ay1 = end.y - headLen * Math.sin(angle - Math.PI / 6);
+  const ax2 = end.x - headLen * Math.cos(angle + Math.PI / 6);
+  const ay2 = end.y - headLen * Math.sin(angle + Math.PI / 6);
+
+  if (headStyle === 'filled') {
+    return {
+      shaft,
+      headPath: `M ${ax1.toFixed(1)} ${ay1.toFixed(1)} L ${end.x.toFixed(1)} ${end.y.toFixed(1)} L ${ax2.toFixed(1)} ${ay2.toFixed(1)} Z`,
+      headType: 'filled',
+    };
+  }
+
+  if (headStyle === 'hollow') {
+    return {
+      shaft,
+      headPath: `M ${ax1.toFixed(1)} ${ay1.toFixed(1)} L ${end.x.toFixed(1)} ${end.y.toFixed(1)} L ${ax2.toFixed(1)} ${ay2.toFixed(1)} Z`,
+      headType: 'hollow',
+    };
+  }
+
+  if (headStyle === 'circle') {
+    return {
+      shaft,
+      headPath: '',
+      headType: 'circle',
+      circle: {
+        cx: end.x,
+        cy: end.y,
+        r: Math.max(4.5, strokeWidth * 1.65),
+      },
+    };
+  }
+
+  if (headStyle === 'diamond') {
+    const dLen = headLen * 0.72;
+    const backX = end.x - dLen * 1.55 * Math.cos(angle);
+    const backY = end.y - dLen * 1.55 * Math.sin(angle);
+    const midX = (end.x + backX) / 2;
+    const midY = (end.y + backY) / 2;
+    const side = dLen * 0.52;
+    const px1 = midX + side * Math.cos(angle + Math.PI / 2);
+    const py1 = midY + side * Math.sin(angle + Math.PI / 2);
+    const px2 = midX - side * Math.cos(angle + Math.PI / 2);
+    const py2 = midY - side * Math.sin(angle + Math.PI / 2);
+    return {
+      shaft,
+      headPath: `M ${end.x.toFixed(1)} ${end.y.toFixed(1)} L ${px1.toFixed(1)} ${py1.toFixed(1)} L ${backX.toFixed(1)} ${backY.toFixed(1)} L ${px2.toFixed(1)} ${py2.toFixed(1)} Z`,
+      headType: 'filled',
+    };
+  }
+
+  if (headStyle === 'bar') {
+    const barHalf = headLen * 0.55;
+    const bx1 = end.x + barHalf * Math.cos(angle + Math.PI / 2);
+    const by1 = end.y + barHalf * Math.sin(angle + Math.PI / 2);
+    const bx2 = end.x - barHalf * Math.cos(angle + Math.PI / 2);
+    const by2 = end.y - barHalf * Math.sin(angle + Math.PI / 2);
+    return {
+      shaft,
+      headPath: `M ${bx1.toFixed(1)} ${by1.toFixed(1)} L ${bx2.toFixed(1)} ${by2.toFixed(1)}`,
+      headType: 'stroke',
+    };
+  }
+
+  // Default: 'open' chevron
+  return {
+    shaft,
+    headPath: `M ${ax1.toFixed(1)} ${ay1.toFixed(1)} L ${end.x.toFixed(1)} ${end.y.toFixed(1)} L ${ax2.toFixed(1)} ${ay2.toFixed(1)}`,
+    headType: 'stroke',
+  };
+}
+
+export function extractDomainLabel(url) {
+  if (!url) return undefined;
+  if (url.startsWith('data:') || url.startsWith('blob:')) return 'Local file';
+  if (url.startsWith('/')) return 'Studio library';
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return undefined;
+  }
+}
+
+export function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function probeImageSize(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => {
+      const natW = img.naturalWidth || 320;
+      const natH = img.naturalHeight || 240;
+      const maxDim = 340;
+      const scale = Math.min(1, maxDim / Math.max(natW, natH));
+      resolve({
+        width: Math.max(140, Math.round(natW * scale)),
+        height: Math.max(110, Math.round(natH * scale)),
+      });
+    };
+    img.onerror = () => resolve({ width: 280, height: 210 });
+    img.src = src;
+  });
+}
+
+export async function parseDroppedImages(dt) {
+  const results = [];
+
+  if (dt.files && dt.files.length > 0) {
+    for (const file of Array.from(dt.files)) {
+      if (file.type.startsWith('image/')) {
+        try {
+          const dataUrl = await readFileAsDataUrl(file);
+          results.push({
+            src: dataUrl,
+            name: file.name.replace(/\.[^/.]+$/, '').slice(0, 36) || 'Uploaded Image',
+            sourceDomain: 'Local file',
+          });
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+  if (results.length > 0) return results;
+
+  const html = dt.getData('text/html');
+  if (html) {
+    try {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const img = doc.querySelector('img');
+      if (img) {
+        let src = img.getAttribute('src') || '';
+        if (!src && img.getAttribute('srcset')) {
+          src = img.getAttribute('srcset').split(',')[0].trim().split(/\s+/)[0] || '';
+        }
+        if (src) {
+          const domain = extractDomainLabel(src);
+          const alt = (img.getAttribute('alt') || '').trim();
+          results.push({
+            src,
+            name: alt ? alt.slice(0, 36) : domain ? `Clip from ${domain}` : 'Web Image',
+            sourceDomain: domain,
+          });
+          return results;
+        }
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  const uriList = dt.getData('text/uri-list') || dt.getData('text/plain');
+  if (uriList) {
+    const lines = uriList
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
+
+    for (const line of lines) {
+      if (
+        line.startsWith('http://') ||
+        line.startsWith('https://') ||
+        line.startsWith('data:image/')
+      ) {
+        const domain = extractDomainLabel(line);
+        results.push({
+          src: line,
+          name: domain ? `Clip from ${domain}` : 'Web Image',
+          sourceDomain: domain,
+        });
+      }
+    }
+  }
+
+  return results;
+}
