@@ -3,9 +3,12 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  BookOpen,
+  CaseSensitive,
   CheckSquare,
   Eye,
   EyeOff,
+  Frame,
   Layers,
   LayoutGrid,
   Link2,
@@ -13,6 +16,7 @@ import {
   Lock,
   MessageCircle,
   PenTool,
+  Shapes,
   StickyNote,
   Trash2,
   Type,
@@ -70,6 +74,10 @@ export function LayersPanel({
       link: <Link2 className="h-4 w-4 text-blue-600" />,
       arrow: <ArrowUpRight className="h-4 w-4 text-blue-600" />,
       collage: <LayoutGrid className="h-4 w-4 text-blue-600" />,
+      shape: <Shapes className="h-4 w-4 text-blue-600" />,
+      fontBox: <CaseSensitive className="h-4 w-4 text-blue-600" />,
+      notebook: <BookOpen className="h-4 w-4 text-blue-600" />,
+      section: <Frame className="h-4 w-4 text-zinc-700" />,
     };
 
     return (

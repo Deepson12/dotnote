@@ -113,14 +113,16 @@ const FLAT_2D_EMOJIS = {
 };
 
 function toTwemojiCodePoint(emoji) {
+  if (typeof emoji !== 'string' || !emoji) return '';
   const cps = [];
   for (const ch of emoji) {
     const cp = ch.codePointAt(0);
-    if (cp && cp !== 0xfe0f) {
+    if (cp && cp !== 0xfe0f && cp > 0x7f) {
       cps.push(cp.toString(16));
     }
   }
-  return cps.join('-');
+  const joined = cps.join('-');
+  return /^[0-9a-f]+(-[0-9a-f]+)*$/.test(joined) ? joined : '';
 }
 
 export function Emoji2D({ emoji, size = 48 }) {

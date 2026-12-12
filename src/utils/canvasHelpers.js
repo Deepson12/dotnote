@@ -373,15 +373,202 @@ export function buildBendableArrowSvg(
   };
 }
 
+const ANCHOR_NORMALS = {
+  n: { dx: 0, dy: -1 },
+  e: { dx: 1, dy: 0 },
+  s: { dx: 0, dy: 1 },
+  w: { dx: -1, dy: 0 },
+};
+
+export function getShapeAnchorWorld(item, anchor = 'e') {
+  const cx = item.x + item.width / 2;
+  const cy = item.y + item.height / 2;
+  let lx = item.width / 2;
+  let ly = 0;
+
+  if (anchor === 'n') {
+    lx = 0;
+    ly = -item.height / 2;
+  } else if (anchor === 's') {
+    lx = 0;
+    ly = item.height / 2;
+  } else if (anchor === 'w') {
+    lx = -item.width / 2;
+    ly = 0;
+  }
+
+  const rad = ((item.rotation || 0) * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+
+  return {
+    x: cx + lx * cos - ly * sin,
+    y: cy + lx * sin + ly * cos,
+  };
+}
+
+export function findNearestShapeAnchor(item, worldX, worldY) {
+  let best = 'e';
+  let bestDist = Infinity;
+  for (const anchor of ['n', 'e', 's', 'w']) {
+    const pt = getShapeAnchorWorld(item, anchor);
+    const d = Math.hypot(worldX - pt.x, worldY - pt.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = anchor;
+    }
+  }
+  return best;
+}
+
+export function computeFlowchartArrowPatch(fromItem, fromAnchor, toItem, toAnchor) {
+  const start = getShapeAnchorWorld(fromItem, fromAnchor);
+  const end = getShapeAnchorWorld(toItem, toAnchor);
+
+  const n1 = ANCHOR_NORMALS[fromAnchor] || { dx: 1, dy: 0 };
+  const n2 = ANCHOR_NORMALS[toAnchor] || { dx: -1, dy: 0 };
+  const dist = Math.hypot(end.x - start.x, end.y - start.y);
+  const offset = clamp(dist * 0.28, 22, 95);
+
+  const cp1 = { x: start.x + n1.dx * offset, y: start.y + n1.dy * offset };
+  const cp2 = { x: end.x + n2.dx * offset, y: end.y + n2.dy * offset };
+  const bends = dist > 36 ? [cp1, cp2] : [];
+
+  const allPts = [start, ...bends, end];
+  const pad = 18;
+  const minX = Math.min(...allPts.map((p) => p.x)) - pad;
+  const minY = Math.min(...allPts.map((p) => p.y)) - pad;
+  const maxX = Math.max(...allPts.map((p) => p.x)) + pad;
+  const maxY = Math.max(...allPts.map((p) => p.y)) + pad;
+  const width = Math.max(36, maxX - minX);
+  const height = Math.max(36, maxY - minY);
+
+  return {
+    x: Math.round(minX),
+    y: Math.round(minY),
+    width: Math.round(width),
+    height: Math.round(height),
+    sx: (start.x - minX) / width,
+    sy: (start.y - minY) / height,
+    ex: (end.x - minX) / width,
+    ey: (end.y - minY) / height,
+    bends: bends.map((b) => ({
+      nx: (b.x - minX) / width,
+      ny: (b.y - minY) / height,
+    })),
+  };
+}
+
+export const MAX_IMAGE_FILE_BYTES = 15 * 1024 * 1024;
+
+export function sanitizeSafeWebUrl(rawUrl) {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed || trimmed.length > 2048 || /[\r\n\0]/.test(trimmed)) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
+const SAFE_RASTER_DATA_IMAGE_RE =
+  /^data:image\/(png|jpe?g|webp|gif|bmp|x-icon|vnd\.microsoft\.icon|avif);base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_STUDIO_ASSET_RE = /^\/src\/assets\/[A-Za-z0-9/_.-]+$/;
+
+export function sanitizeSafeImageSrc(rawSrc) {
+  const trimmed = typeof rawSrc === 'string' ? rawSrc.trim() : '';
+  if (!trimmed || /[\r\n\0"']/.test(trimmed)) return '';
+  if (SAFE_STUDIO_ASSET_RE.test(trimmed) && !trimmed.includes('..')) {
+    return trimmed;
+  }
+  if (SAFE_RASTER_DATA_IMAGE_RE.test(trimmed)) {
+    return trimmed;
+  }
+  return sanitizeSafeWebUrl(trimmed);
+}
+
+export function sanitizeCssColor(val, fallback = '') {
+  if (typeof val !== 'string') return fallback;
+  const trimmed = val.trim();
+  if (!trimmed) return fallback;
+  if (trimmed === 'transparent') return 'transparent';
+  if (/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$/.test(trimmed)) {
+    return trimmed.length <= 7 ? trimmed.toUpperCase() : trimmed;
+  }
+  if (
+    /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}(\s*,\s*(0|1|0?\.\d+))?\s*\)$/i.test(
+      trimmed
+    )
+  ) {
+    return trimmed;
+  }
+  return fallback;
+}
+
+export function sanitizeFontFamily(name) {
+  if (typeof name !== 'string') return '';
+  const cleaned = name.replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 64);
+  return cleaned;
+}
+
 export function extractDomainLabel(url) {
   if (!url) return undefined;
   if (url.startsWith('data:') || url.startsWith('blob:')) return 'Local file';
   if (url.startsWith('/')) return 'Studio library';
   try {
-    return new URL(url).hostname.replace(/^www\./, '');
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined;
+    return parsed.hostname.replace(/^www\./, '');
   } catch {
     return undefined;
   }
+}
+
+export function normalizeWebUrl(rawUrl) {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed) return '';
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    return sanitizeSafeWebUrl(trimmed);
+  }
+  return sanitizeSafeWebUrl(`https://${trimmed}`);
+}
+
+export function getFaviconUrl(url) {
+  const safe = sanitizeSafeWebUrl(url);
+  if (!safe) return null;
+  const domain = extractDomainLabel(safe);
+  if (!domain || domain === 'Local file' || domain === 'Studio library') return null;
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+}
+
+export function isItemCenterInsideSection(item, section) {
+  if (!item || !section || item.id === section.id || item.type === 'section') return false;
+  const cx = item.x + item.width / 2;
+  const cy = item.y + item.height / 2;
+  return (
+    cx >= section.x &&
+    cx <= section.x + section.width &&
+    cy >= section.y &&
+    cy <= section.y + section.height
+  );
+}
+
+export function findContainingSection(item, items) {
+  if (!item || item.type === 'section' || item.hidden) return null;
+  const sections = [...(items || [])]
+    .filter((it) => it.type === 'section' && !it.hidden && it.id !== item.id)
+    .sort((a, b) => (b.zIndex || 0) - (a.zIndex || 0));
+
+  for (const sec of sections) {
+    if (isItemCenterInsideSection(item, sec)) {
+      return sec;
+    }
+  }
+  return null;
 }
 
 export function readFileAsDataUrl(file) {
@@ -395,6 +582,11 @@ export function readFileAsDataUrl(file) {
 
 export function probeImageSize(src) {
   return new Promise((resolve) => {
+    const safeSrc = sanitizeSafeImageSrc(src);
+    if (!safeSrc) {
+      resolve({ width: 280, height: 210 });
+      return;
+    }
     const img = new Image();
     img.referrerPolicy = 'no-referrer';
     img.onload = () => {
@@ -408,8 +600,39 @@ export function probeImageSize(src) {
       });
     };
     img.onerror = () => resolve({ width: 280, height: 210 });
-    img.src = src;
+    img.src = safeSrc;
   });
+}
+
+const ALLOWED_RASTER_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/gif',
+  'image/bmp',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+  'image/avif',
+]);
+const ALLOWED_RASTER_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|ico|avif)$/i;
+
+export function isAllowedRasterImageFile(file) {
+  if (!file) return false;
+  if (typeof file.size === 'number' && (file.size <= 0 || file.size > MAX_IMAGE_FILE_BYTES)) {
+    return false;
+  }
+  const type = (file.type || '').toLowerCase();
+  const name = (file.name || '').trim().toLowerCase();
+  if (type === 'image/svg+xml' || /\.svgz?$/i.test(name)) {
+    return false;
+  }
+  const hasAllowedMime = ALLOWED_RASTER_IMAGE_MIMES.has(type);
+  const hasAllowedExt = ALLOWED_RASTER_IMAGE_EXT_RE.test(name);
+  if (name && name.includes('.')) {
+    return hasAllowedExt && (!type || hasAllowedMime);
+  }
+  return hasAllowedMime;
 }
 
 export async function parseDroppedImages(dt) {
@@ -417,11 +640,13 @@ export async function parseDroppedImages(dt) {
 
   if (dt.files && dt.files.length > 0) {
     for (const file of Array.from(dt.files)) {
-      if (file.type.startsWith('image/')) {
+      if (isAllowedRasterImageFile(file)) {
         try {
           const dataUrl = await readFileAsDataUrl(file);
+          const safeDataUrl = sanitizeSafeImageSrc(dataUrl);
+          if (!safeDataUrl) continue;
           results.push({
-            src: dataUrl,
+            src: safeDataUrl,
             name: file.name.replace(/\.[^/.]+$/, '').slice(0, 36) || 'Uploaded Image',
             sourceDomain: 'Local file',
           });
@@ -439,15 +664,16 @@ export async function parseDroppedImages(dt) {
       const doc = new DOMParser().parseFromString(html, 'text/html');
       const img = doc.querySelector('img');
       if (img) {
-        let src = img.getAttribute('src') || '';
-        if (!src && img.getAttribute('srcset')) {
-          src = img.getAttribute('srcset').split(',')[0].trim().split(/\s+/)[0] || '';
+        let rawSrc = img.getAttribute('src') || '';
+        if (!rawSrc && img.getAttribute('srcset')) {
+          rawSrc = img.getAttribute('srcset').split(',')[0].trim().split(/\s+/)[0] || '';
         }
-        if (src) {
-          const domain = extractDomainLabel(src);
+        const safeSrc = sanitizeSafeImageSrc(rawSrc);
+        if (safeSrc) {
+          const domain = extractDomainLabel(safeSrc);
           const alt = (img.getAttribute('alt') || '').trim();
           results.push({
-            src,
+            src: safeSrc,
             name: alt ? alt.slice(0, 36) : domain ? `Clip from ${domain}` : 'Web Image',
             sourceDomain: domain,
           });
@@ -467,14 +693,11 @@ export async function parseDroppedImages(dt) {
       .filter((l) => l && !l.startsWith('#'));
 
     for (const line of lines) {
-      if (
-        line.startsWith('http://') ||
-        line.startsWith('https://') ||
-        line.startsWith('data:image/')
-      ) {
-        const domain = extractDomainLabel(line);
+      const safeLine = sanitizeSafeImageSrc(line);
+      if (safeLine) {
+        const domain = extractDomainLabel(safeLine);
         results.push({
-          src: line,
+          src: safeLine,
           name: domain ? `Clip from ${domain}` : 'Web Image',
           sourceDomain: domain,
         });

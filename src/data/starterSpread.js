@@ -78,6 +78,7 @@ export const COLLAGE_TEMPLATES = [
   {
     id: 'split-2',
     label: '2-Up Split',
+    layoutMode: 'grid',
     width: 460,
     height: 300,
     cols: 2,
@@ -90,6 +91,7 @@ export const COLLAGE_TEMPLATES = [
   {
     id: 'triptych-3',
     label: '3-Column Strip',
+    layoutMode: 'grid',
     width: 540,
     height: 260,
     cols: 3,
@@ -103,6 +105,7 @@ export const COLLAGE_TEMPLATES = [
   {
     id: 'editorial-hero',
     label: 'Hero + 2 Stack',
+    layoutMode: 'grid',
     width: 480,
     height: 340,
     cols: 2,
@@ -116,6 +119,7 @@ export const COLLAGE_TEMPLATES = [
   {
     id: 'grid-2x2',
     label: '2×2 Contact Sheet',
+    layoutMode: 'grid',
     width: 420,
     height: 420,
     cols: 2,
@@ -130,6 +134,7 @@ export const COLLAGE_TEMPLATES = [
   {
     id: 'bento-4',
     label: 'Wide Top + 3',
+    layoutMode: 'grid',
     width: 500,
     height: 360,
     cols: 3,
@@ -144,6 +149,7 @@ export const COLLAGE_TEMPLATES = [
   {
     id: 'asymmetric-5',
     label: 'Magazine 5-Box',
+    layoutMode: 'grid',
     width: 520,
     height: 380,
     cols: 4,
@@ -153,6 +159,60 @@ export const COLLAGE_TEMPLATES = [
       { colStart: 3, colSpan: 1, rowStart: 1, rowSpan: 1 },
       { colStart: 4, colSpan: 1, rowStart: 1, rowSpan: 1 },
       { colStart: 3, colSpan: 2, rowStart: 2, rowSpan: 1 },
+    ],
+  },
+  {
+    id: 'overlap-editorial-4',
+    label: 'Editorial Overlap (4)',
+    layoutMode: 'overlap',
+    width: 520,
+    height: 400,
+    rects: [
+      { left: 3, top: 6, width: 46, height: 68, rotate: -2, z: 1, frame: 'raw' },
+      { left: 41, top: 4, width: 54, height: 48, rotate: 2, z: 2, frame: 'raw' },
+      { left: 29, top: 43, width: 42, height: 50, rotate: -1.5, z: 3, frame: 'raw' },
+      { left: 64, top: 42, width: 33, height: 50, rotate: 3, z: 4, frame: 'raw' },
+    ],
+  },
+  {
+    id: 'overlap-hero-4',
+    label: 'Hero + Clippings (4)',
+    layoutMode: 'overlap',
+    width: 520,
+    height: 390,
+    rects: [
+      { left: 6, top: 7, width: 65, height: 78, rotate: 0, z: 1, frame: 'raw' },
+      { left: 59, top: 4, width: 36, height: 40, rotate: 3, z: 2, frame: 'raw' },
+      { left: 56, top: 39, width: 39, height: 44, rotate: -2.5, z: 3, frame: 'raw' },
+      { left: 4, top: 61, width: 36, height: 34, rotate: -3, z: 4, frame: 'raw' },
+    ],
+  },
+  {
+    id: 'overlap-scrapbook-5',
+    label: 'Scrapbook Stack (5)',
+    layoutMode: 'overlap',
+    width: 560,
+    height: 420,
+    rects: [
+      { left: 3, top: 8, width: 40, height: 52, rotate: -3.5, z: 1, frame: 'raw' },
+      { left: 33, top: 3, width: 38, height: 46, rotate: 2, z: 2, frame: 'raw' },
+      { left: 60, top: 10, width: 37, height: 50, rotate: 3.5, z: 3, frame: 'raw' },
+      { left: 18, top: 46, width: 42, height: 48, rotate: 1.5, z: 4, frame: 'raw' },
+      { left: 51, top: 44, width: 41, height: 50, rotate: -2, z: 5, frame: 'raw' },
+    ],
+  },
+  {
+    id: 'overlap-polaroid-5',
+    label: 'Polaroid Cascade (5)',
+    layoutMode: 'overlap',
+    width: 560,
+    height: 410,
+    rects: [
+      { left: 3, top: 10, width: 36, height: 54, rotate: -4, z: 1, frame: 'polaroid' },
+      { left: 26, top: 4, width: 36, height: 54, rotate: 2.5, z: 2, frame: 'polaroid' },
+      { left: 58, top: 8, width: 36, height: 54, rotate: -2, z: 3, frame: 'polaroid' },
+      { left: 16, top: 42, width: 36, height: 54, rotate: 3, z: 4, frame: 'polaroid' },
+      { left: 48, top: 40, width: 36, height: 54, rotate: -3.5, z: 5, frame: 'polaroid' },
     ],
   },
 ];
